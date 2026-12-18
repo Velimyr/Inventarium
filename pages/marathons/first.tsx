@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabaseClient';
+import { postApi } from '../../lib/apiClient';
 import Header from '../../components/header';
 import { useUser } from '../../contexts/UserContext';
 import { Trophy, Medal, ChevronDown, ChevronUp } from 'lucide-react';
@@ -100,22 +101,11 @@ export default function MarathonPage() {
           return aFirstDate - bFirstDate;
         });
 
-        // Отримати імена користувачів із таблиці profiles
-        const userIds = list.map(u => u.user_id);
+        // Імена учасників віддає сервер: профілі з поштою браузерові недоступні
         let nameMap: Record<string, string> = {};
         try {
-          const { data: profileData, error: profileError } = await supabase
-            .from('profiles')
-            .select('user_id, name')
-            .in('user_id', userIds);
-
-          if (profileError) {
-            console.error('Error fetching names from profiles:', profileError);
-          } else {
-            for (const profile of profileData || []) {
-              nameMap[profile.user_id] = profile.name;
-            }
-          }
+          const { ok, data } = await postApi('/api/marathon-names', { userIds: list.map((u) => u.user_id) });
+          if (ok) nameMap = data?.names ?? {};
         } catch (err) {
           console.error('Unexpected error fetching names:', err);
         }

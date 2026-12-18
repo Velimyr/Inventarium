@@ -1,5 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
-import { createClient } from '@supabase/supabase-js';
+import { getRequestUser, getSupabaseAdmin } from '../../../lib/server/supabaseAdmin';
 import {
   getUserTotal,
   karmaLinkRedeem,
@@ -9,11 +9,6 @@ import {
 // Проксі для прив'язки акаунта до «Карми».
 // Браузер не може мати KARMA_TOKEN, тому код приходить сюди разом із
 // access-токеном Supabase — сервер впізнає користувача, рахує бали і викликає «Карму».
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
 
 interface LinkResponse {
   ok: boolean;
@@ -30,18 +25,8 @@ export default async function handler(
   }
 
   // Авторизація користувача через його Supabase access-токен.
-  const authHeader = req.headers.authorization ?? '';
-  const accessToken = authHeader.startsWith('Bearer ')
-    ? authHeader.slice('Bearer '.length)
-    : '';
-
-  if (!accessToken) {
-    return res.status(401).json({ ok: false, message: 'Ви не авторизовані' });
-  }
-
-  const { data: userData, error: userError } = await supabase.auth.getUser(accessToken);
-  const user = userData?.user;
-  if (userError || !user?.email) {
+  const user = await getRequestUser(req);
+  if (!user?.email) {
     return res.status(401).json({ ok: false, message: 'Ви не авторизовані' });
   }
 
@@ -53,7 +38,7 @@ export default async function handler(
   const login = toKarmaLogin(user.email);
 
   try {
-    const total = await getUserTotal(supabase, user.id);
+    const total = await getUserTotal(getSupabaseAdmin(), user.id);
     const result = await karmaLinkRedeem({ code, login, total });
 
     if (result.status === 200 && result.ok) {

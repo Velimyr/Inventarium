@@ -8,6 +8,7 @@ import ClientOnly from '../components/clientonly';
 import YearLinks from '../components/YearLinks';
 import { ChevronDown } from 'lucide-react';
 import { isNamedLevel } from '../components/keys/regionData';
+import { RECORD_COLUMNS } from '../lib/recordColumns';
 import { groupSameExceptYear, rowKey } from '../lib/yearRows';
 
 const CaseMapComponent = dynamic(() => import('../components/CaseMapComponent'), { ssr: false });
@@ -73,7 +74,7 @@ export default function CasePage() {
 
             const { data, error } = await supabase
                 .from('records')
-                .select('*')
+                .select(RECORD_COLUMNS)
                 .eq('approved', true)
                 .eq('case_signature', case_signature)
                 // одна справа може містити кілька інвентарів того самого НП за різні
@@ -84,7 +85,7 @@ export default function CasePage() {
             if (error) {
                 console.error('Помилка завантаження:', error);
             } else {
-                setRecords(data || []);
+                setRecords((data || []) as unknown as Record[]);
                 
                 if (data && data.length > 0) {
                     setCaseInfo(data[0]);

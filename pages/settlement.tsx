@@ -5,6 +5,7 @@ import Header from '../components/header';
 import YearLinks from '../components/YearLinks';
 import { ChevronDown, ChevronLeft, ChevronRight, Check, X } from "lucide-react";
 import { isNamedLevel } from '../components/keys/regionData';
+import { RECORD_COLUMNS } from '../lib/recordColumns';
 import { groupSameExceptYear, rowKey } from '../lib/yearRows';
 
 // Сторінка рахується в РЯДКАХ таблиці, а не в записах: інакше група, розірвана
@@ -56,7 +57,7 @@ export default function SettlementRecordsPage() {
     // Країну додаємо лише коли вона є в посиланні: збережені раніше URL її не мають
     const { data, error, count } = await supabase
       .from('records')
-      .select('*', { count: 'exact' })
+      .select(RECORD_COLUMNS, { count: 'exact' })
       .eq('approved', true)
       .match({
         current_settlement_name,

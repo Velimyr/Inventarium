@@ -399,7 +399,6 @@ export default function ReviewEditedRecordsPage() {
                     `[Переглянути інвентар можна тут](${recordUrl})`;
 
                 await sendNotification({
-                    fromUserId: user.id,
                     toUserId: editorProfile.user_id,
                     messageType: 'edit_approve',
                     messageText
@@ -468,7 +467,6 @@ export default function ReviewEditedRecordsPage() {
                 }
 
                 await sendNotification({
-                    fromUserId: user.id,
                     toUserId: editorProfile.user_id,
                     messageType: 'edit_reject',
                     messageText

@@ -340,7 +340,6 @@ export default function AdminKeysPage() {
             if (key.created_by) {
                 try {
                     await sendNotification({
-                        fromUserId: user.id,
                         toUserId: key.created_by,
                         messageType: 'key_approved',
                         messageText: `Ваш ключ "${key.name}" підтверджено і опубліковано на карті.`,
@@ -383,7 +382,6 @@ export default function AdminKeysPage() {
             if (key.created_by) {
                 try {
                     await sendNotification({
-                        fromUserId: user.id,
                         toUserId: key.created_by,
                         messageType: 'key_rejected',
                         messageText:
@@ -448,7 +446,6 @@ export default function AdminKeysPage() {
             if (edit.created_by) {
                 try {
                     await sendNotification({
-                        fromUserId: user.id,
                         toUserId: edit.created_by,
                         messageType: 'key_edit_approved',
                         messageText: `Ваші зміни до ключа "${edit.name}" підтверджено і опубліковано на карті.`,
@@ -481,7 +478,6 @@ export default function AdminKeysPage() {
             if (edit.created_by) {
                 try {
                     await sendNotification({
-                        fromUserId: user.id,
                         toUserId: edit.created_by,
                         messageType: 'key_edit_rejected',
                         messageText:

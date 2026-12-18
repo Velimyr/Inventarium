@@ -32,7 +32,7 @@ export default function Home() {
     setLoading(true);
     const { count, error } = await supabase
       .from('records')
-      .select('*', { count: 'exact', head: true })
+      .select('id', { count: 'exact', head: true })
       .eq('approved', true);
 
     if (error) {
@@ -52,13 +52,13 @@ export default function Home() {
 
       const { count: userApproved } = await supabase
         .from('records')
-        .select('*', { count: 'exact', head: true })
+        .select('id', { count: 'exact', head: true })
         .eq('approved', true)
         .eq('created_by', user.id);
 
       const { count: userUnverified } = await supabase
         .from('records_unverified')
-        .select('*', { count: 'exact', head: true })
+        .select('id', { count: 'exact', head: true })
         .eq('created_by', user.id);
 
       setUserApprovedCount(userApproved ?? 0);

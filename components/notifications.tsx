@@ -1,73 +1,42 @@
-import { supabase } from '../lib/supabaseClient'
-import { getMessageTypeLabel, MessageType } from '../lib/messageUtils'
+import { postApi } from '../lib/apiClient'
+import type { MessageType } from '../lib/messageUtils'
+import type { AdminEvent } from '../lib/server/adminEvents'
 
 interface SendNotificationParams {
-    fromUserId: string
     toUserId: string
     messageType: MessageType
     messageText: string
 }
 
 /**
- * Відправляє повідомлення користувачу в систему і в Telegram (якщо підключено)
+ * Сповіщення користувачу від модератора: у /messages і в Telegram (якщо
+ * підключено). Відправника сервер визначає за токеном входу.
  */
-export async function sendNotification({
-    fromUserId,
-    toUserId,
-    messageType,
-    messageText
-}: SendNotificationParams): Promise<{ success: boolean; error?: string }> {
+export async function sendNotification(
+    params: SendNotificationParams
+): Promise<{ success: boolean; error?: string }> {
     try {
-        // 1. Зберігаємо повідомлення в таблицю messages
-        const { data: message, error: messageError } = await supabase
-            .from('messages')
-            .insert({
-                from_user_id: fromUserId,
-                to_user_id: toUserId,
-                message_type: messageType,
-                message_text: messageText,
-                event_date: new Date().toISOString(),
-                is_read: false
-            })
-            .select('message_id')
-            .single()
+        const { ok, data } = await postApi('/api/notify', params)
+        if (ok) return { success: true }
 
-        if (messageError) {
-            console.error('Помилка збереження повідомлення:', messageError)
-            return { success: false, error: messageError.message }
-        }
-
-        // 2. Перевіряємо, чи підключений Telegram
-        const { data: profile, error: profileError } = await supabase
-            .from('profiles')
-            .select('telegram_chat_id')
-            .eq('user_id', toUserId)
-            .single()
-
-        // Якщо Telegram підключено - відправляємо повідомлення
-        if (!profileError && profile?.telegram_chat_id) {
-            try {
-                const response = await fetch('/api/send-telegram-message', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        chatId: profile.telegram_chat_id,
-                        message: `🔔 ${getMessageTypeLabel(messageType)}\n\n${messageText}`
-                    })
-                })
-
-                if (!response.ok) {
-                    console.error('Помилка відправки в Telegram')
-                }
-            } catch (telegramError) {
-                console.error('Помилка відправки в Telegram:', telegramError)
-                // Не повертаємо помилку, бо повідомлення в БД вже збережено
-            }
-        }
-
-        return { success: true }
+        const error = data?.error || 'Не вдалося надіслати сповіщення'
+        console.error('Помилка сповіщення:', error)
+        return { success: false, error }
     } catch (error) {
         console.error('Неочікувана помилка:', error)
         return { success: false, error: 'Неочікувана помилка' }
+    }
+}
+
+/**
+ * Сповіщає адмінів про щойно створений рядок (інвентар, правку, ключ).
+ * Працює і без входу. Помилка лише логується: сам рядок уже збережено.
+ */
+export async function notifyAdmins(event: AdminEvent, id: string, siblings = 0): Promise<void> {
+    try {
+        const { ok, data } = await postApi('/api/notify', { event, id, siblings })
+        if (!ok) console.error('Не вдалося сповістити адмінів:', data?.error)
+    } catch (error) {
+        console.error('Не вдалося сповістити адмінів:', error)
     }
 }

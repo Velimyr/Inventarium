@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/router';
 import { supabase } from '../../../lib/supabaseClient';
+import { postApi } from '../../../lib/apiClient';
 import Header from '../../../components/header';
 import Toast from '../../../components/Toast';
 import { useEffect, useState, useRef, useCallback } from 'react';
@@ -569,9 +570,8 @@ export default function CobookCreatePage() {
 
     const saveCobookLink = async (projectUrl: string) => {
         try {
-            const url = new URL(projectUrl);
-            const cobookLink = url.pathname.replace(/^\//, '');
-            await supabase.from('records').update({ cobook_link: cobookLink }).eq('id', id);
+            const { ok, data } = await postApi('/api/cobook-link', { id, projectUrl });
+            if (!ok) console.error('Не вдалося зберегти cobook_link:', data?.error);
         } catch (err) {
             console.error('Помилка при записі cobook_link:', err);
         }

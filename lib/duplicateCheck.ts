@@ -1,5 +1,6 @@
 import { supabase } from './supabaseClient';
 import { sameSignatureList } from './caseSignature';
+import { RECORD_COLUMNS } from './recordColumns';
 
 // Поля, що визначають «той самий населений пункт».
 // current_country не додаємо: назви областей у довіднику унікальні між країнами,
@@ -76,7 +77,7 @@ export async function findRecordWithAdditionalSignature(
 export async function findSettlementYearMatches(record: any): Promise<any[]> {
   if (SETTLEMENT_FIELDS.some((f) => text(record[f]) === '')) return [];
 
-  let query = supabase.from('records').select('*').eq('approved', true);
+  let query = supabase.from('records').select(RECORD_COLUMNS).eq('approved', true);
   for (const field of SETTLEMENT_FIELDS) query = query.eq(field, record[field]);
 
   const yearRaw = text(record.inventory_year);
@@ -112,7 +113,7 @@ export async function findSimilarSignatureMatches(record: any): Promise<any[]> {
   if (candKey === '') return [];
   if (SETTLEMENT_FIELDS.some((f) => text(record[f]) === '')) return [];
 
-  let query = supabase.from('records').select('*').eq('approved', true);
+  let query = supabase.from('records').select(RECORD_COLUMNS).eq('approved', true);
   for (const field of SETTLEMENT_FIELDS) query = query.eq(field, record[field]);
   if (record.id) query = query.neq('id', record.id);
 
@@ -120,7 +121,7 @@ export async function findSimilarSignatureMatches(record: any): Promise<any[]> {
   if (error) throw error;
 
   const candFull = text(record.case_signature);
-  return (data || []).filter(
+  return ((data || []) as any[]).filter(
     (r) => signatureDigitKey(r.case_signature) === candKey && text(r.case_signature) !== candFull
   );
 }
@@ -136,13 +137,13 @@ export async function findSignatureDetailDiffs(
   const sig = text(record.case_signature);
   if (sig === '') return [];
 
-  let query = supabase.from('records').select('*').eq('approved', true).eq('case_signature', sig);
+  let query = supabase.from('records').select(RECORD_COLUMNS).eq('approved', true).eq('case_signature', sig);
   if (record.id) query = query.neq('id', record.id);
 
   const { data, error } = await query;
   if (error) throw error;
 
-  return (data || [])
+  return ((data || []) as any[])
     .map((existing) => ({
       record: existing,
       diffs: CASE_DETAIL_FIELDS.filter((f) => !sameDetail(f.key, record[f.key], existing[f.key])).map(

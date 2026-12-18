@@ -1,5 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
-import { createClient } from '@supabase/supabase-js';
+import { getSupabaseAdmin } from '../../../lib/server/supabaseAdmin';
 import { getKarmaAccounts, karmaIngest } from '../../../lib/karma';
 
 // Нічна відправка накопичених балів у «Карму».
@@ -11,12 +11,8 @@ export const config = {
   maxDuration: 60,
 };
 
-// Підрахунок балів робить SQL-функція karma_user_totals() у самій БД,
-// тож звичайного anon-ключа (як усюди в проєкті) достатньо.
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
+// Підрахунок балів робить SQL-функція karma_user_totals() у самій БД. Вона
+// повертає пошти користувачів, тому викликати її може лише сервер.
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   // Планувальник надсилає заголовок Authorization: Bearer <CRON_SECRET>.
@@ -30,7 +26,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   try {
     // 1. Акаунти з поточними підсумками (рахує БД одним запитом).
-    const accounts = await getKarmaAccounts(supabase);
+    const accounts = await getKarmaAccounts(getSupabaseAdmin());
 
     if (accounts.length === 0) {
       console.log('[karma ingest] no accounts to sync');

@@ -215,7 +215,6 @@ export default function AdminPage() {
           `[Переглянути інвентар можна тут](${recordUrl})`;
 
         await sendNotification({
-          fromUserId: user.id,
           toUserId: formData.created_by,
           messageType: 'approved',
           messageText
@@ -277,7 +276,6 @@ export default function AdminPage() {
       }
 
       await sendNotification({
-        fromUserId: user.id,
         toUserId: formData.created_by,
         messageType: 'reject',
         messageText

@@ -137,7 +137,6 @@ export default function AddUnidentifiedInventoryPage() {
             source: 'add_unidentified',
             reason,
             email: formData.email || user?.email || null,
-            userId: user?.id || null,
             formData,
         });
     };

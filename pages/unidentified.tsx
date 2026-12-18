@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
 import Header from '../components/header';
 import { supabase } from '../lib/supabaseClient';
+import { UNIDENTIFIED_COLUMNS } from '../lib/recordColumns';
 import { apostropheTolerant } from '../lib/textSearch';
 import { Search, ChevronDown, ChevronLeft, ChevronRight, Plus, AlertCircle } from 'lucide-react';
 
@@ -43,7 +44,7 @@ export default function NotIdentifyPage() {
         try {
             let q = supabase
                 .from('records_notidentify')
-                .select('*', { count: 'exact' })
+                .select(UNIDENTIFIED_COLUMNS, { count: 'exact' })
                 .in('status', ['new', 'review'])
                 .order('created_at', { ascending: false });
 
@@ -63,7 +64,7 @@ export default function NotIdentifyPage() {
 
             const { data, error, count } = await q;
             if (error) throw error;
-            setItems((data || []) as RecordNotIdentify[]);
+            setItems((data || []) as unknown as RecordNotIdentify[]);
             setTotal(count ?? 0);
         } catch (err) {
             console.error('Fetch records_notidentify failed', err);

@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabaseClient';
+import { RECORD_COLUMNS } from '../lib/recordColumns';
 import { buildRecordSearchQuery, MIN_SEARCH_LENGTH } from '../lib/recordSearch';
 import {
   fetchRegionStructure, listCountries, listRegions, listDistricts, listCommunities,
@@ -111,7 +112,7 @@ export default function Home() {
 
     // Той самий запит, що й у MCP-сервера (lib/recordSearch.ts)
     const { data, error, count } = await buildRecordSearchQuery(supabase, filters, {
-      columns: '*',
+      columns: RECORD_COLUMNS,
       from,
       to,
     });

@@ -257,7 +257,6 @@ export async function approveUnverifiedRecord({
         `[Переглянути інвентар можна тут](${origin}/record/${record.id})`;
 
       await sendNotification({
-        fromUserId: adminUserId,
         toUserId: record.created_by,
         messageType: 'approved',
         messageText,

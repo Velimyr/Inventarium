@@ -7,9 +7,9 @@ import dynamic from 'next/dynamic';
 import { useUser } from '../../contexts/UserContext';
 import { Save, ExternalLink } from 'lucide-react';
 import Link from 'next/link';
-import { sendNotification } from '../../components/notifications';
-import { getAdminUserIds } from '../../lib/adminUsers';
+import { notifyAdmins } from '../../components/notifications';
 import { sameSignatureList, validateCaseSignature } from '../../lib/caseSignature';
+import { RECORD_EDIT_COLUMNS } from '../../lib/recordColumns';
 import { buildEditRow, findRecordDuplicate, toEditForm } from '../../lib/recordEdits';
 import DuplicateWarnings from '../../components/DuplicateWarnings';
 
@@ -76,7 +76,7 @@ export default function EditSingleRecordPage() {
         setToast(null);
 
         const fetchRecord = async () => {
-            const { data, error } = await supabase.from('records').select('*').eq('id', id).single();
+            const { data, error } = await supabase.from('records').select(RECORD_EDIT_COLUMNS).eq('id', id).single();
             if (error || !data) {
                 console.error(error);
                 setToast({ message: '❌ Запис не знайдено', type: 'error' });
@@ -86,11 +86,9 @@ export default function EditSingleRecordPage() {
 
             setRecord(data);
 
-            // НЕ підтягувати email зі старого запису:
-            const { email: _emailFromRecord, ...rest } = data;
-
-            // Якщо користувач залогінений і має валідний email — підставити його у форму (це НЕ з DB запису)
-            const initialForm = toEditForm(rest);
+            // Якщо користувач залогінений і має валідний email — підставити його у
+            // форму. Пошту автора запису сюди свідомо не завантажуємо.
+            const initialForm = toEditForm(data);
             if (isValidEmail(user?.email)) {
                 initialForm.email = user!.email!.trim();
             }
@@ -166,12 +164,13 @@ export default function EditSingleRecordPage() {
         if (changed.length > 0 && normCmp(originalData.case_signature) !== '') {
             const propagate = [...changed];
 
-            const { data: siblings, error: sibErr } = await supabase
+            const { data: siblingRows, error: sibErr } = await supabase
                 .from('records')
-                .select('*')
+                .select(RECORD_EDIT_COLUMNS)
                 .eq('approved', true)
                 .eq('case_signature', originalData.case_signature)
                 .neq('id', id);
+            const siblings = siblingRows as any[] | null;
 
             if (sibErr) {
                 console.error(sibErr);
@@ -237,10 +236,19 @@ export default function EditSingleRecordPage() {
                 rows.push(buildEditRow(sibForm, sib.id));
             }
 
-            // Поточний запис — оновлюємо (це власна пропозиція користувача)
-            const { error: curErr } = await supabase
-                .from('records_edit')
-                .upsert([rows[0]], { onConflict: 'id' });
+            // Поточний запис — оновлюємо (це власна пропозиція користувача).
+            // Без входу оновлювати нічого не можна (пропозиція нічия), тож лише
+            // створюємо: upsert вимагав би права читати колонку email.
+            const { error: curErr } = user
+                ? await supabase.from('records_edit').upsert([rows[0]], { onConflict: 'id' })
+                : await supabase.from('records_edit').insert([rows[0]]);
+            if (curErr?.code === '23505') {
+                setToast({
+                    message: '❗ Для цього запису вже є пропозиція змін, яку ще не перевірив адміністратор',
+                    type: 'error',
+                });
+                return;
+            }
             if (curErr) throw curErr;
 
             // Сусіди — лише СТВОРЮЄМО нові; наявні пропозиції не перезаписуємо
@@ -253,25 +261,7 @@ export default function EditSingleRecordPage() {
                 if (sibErr) throw sibErr;
             }
 
-            const adminIds = await getAdminUserIds(supabase);
-            if (adminIds.length > 0) {
-                const extra = siblings.length > 0 ? ` та ще ${siblings.length} записів тієї самої справи` : '';
-                const messageText =
-                    `Інвентар відредаговано ${id}${extra}, очікує на перевірку.\n\n` +
-                    `Email автора редагування: ${emailToSave}`;
-                for (const adminId of adminIds) {
-                    try {
-                        await sendNotification({
-                            fromUserId: user?.id || 'system',
-                            toUserId: adminId,
-                            messageType: 'new_edit',
-                            messageText,
-                        });
-                    } catch (err) {
-                        console.error('Помилка відправки повідомлення адміну:', err);
-                    }
-                }
-            }
+            await notifyAdmins('new_edit', id as string, siblings.length);
 
             setToast({
                 message:

@@ -5,8 +5,7 @@ import { supabase } from '../lib/supabaseClient';
 import dynamic from 'next/dynamic';
 import Toast from '../components/Toast';
 import { useUser } from '../contexts/UserContext';
-import { sendNotification } from '../components/notifications';
-import { getAdminUserIds } from '../lib/adminUsers';
+import { notifyAdmins } from '../components/notifications';
 import { Save, AlertTriangle } from 'lucide-react';
 import Link from 'next/link';
 import { normalizeSignatureFields, validateCaseSignature } from '../lib/caseSignature';
@@ -231,7 +230,6 @@ export default function AddInventoryPage() {
             source: 'add_inventory',
             reason,
             email: formData.email || user?.email || null,
-            userId: user?.id || null,
             formData,
         });
     };
@@ -323,6 +321,10 @@ export default function AddInventoryPage() {
             return;
         }
 
+        // id задаємо тут, щоб після вставки сповістити адмінів саме про цей рядок:
+        // повернути його з бази без входу не можна
+        const newId = crypto.randomUUID();
+
         const toInsert = {
             ...normalizeSignatureFields(formData),
             latitude: formData.latitude ? parseFloat(formData.latitude) : null,
@@ -332,6 +334,7 @@ export default function AddInventoryPage() {
             inventory_start_page: formData.inventory_start_page || null,
             inventory_year: formData.inventory_year ? parseInt(formData.inventory_year) : null,
             created_by: user?.id || null,
+            id: newId,
         };
 
         const { error: insertError } = await supabase.from('records_unverified').insert([toInsert]);
@@ -343,32 +346,8 @@ export default function AddInventoryPage() {
         } else {
             setSuccess(true);
 
-            //Відправка повідомлення адмінам по новий доданий інвентар
-            const adminIds = await getAdminUserIds(supabase);
-
-            if (adminIds.length > 0) {
-                const messageText =
-                    `Новий інвентар очікує на перевірку.\n\n` +
-                    `**Дані інвентаря:**\n\n` +
-                    `Область: ${formData.current_region}\n` +
-                    `Район: ${formData.current_district}\n` +
-                    `Громада: ${formData.current_community}\n` +
-                    `Населений пункт: ${formData.current_settlement_type} ${formData.current_settlement_name}\n\n` +
-                    `Email автора: ${formData.email}`;
-
-                for (const adminId of adminIds) {
-                    try {
-                        await sendNotification({
-                            fromUserId: user?.id || 'system',
-                            toUserId: adminId,
-                            messageType: 'new',
-                            messageText
-                        });
-                    } catch (err) {
-                        console.error('Помилка відправки повідомлення адміну:', err);
-                    }
-                }
-            }
+            // Сповіщення адмінам про новий інвентар на перевірці
+            await notifyAdmins('new', newId);
 
             setToast({ message: 'Інвентар успішно додано до перевірки.', type: 'success' });
         }

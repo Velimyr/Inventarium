@@ -124,12 +124,22 @@ export default function MyDraftsPage() {
             }
 
             // ✅ Якщо унікально — оновити запис у records_unverified
-            const { error } = await supabase
+            const { data: updated, error } = await supabase
                 .from('records_unverified')
                 .update(payload)
-                .eq('id', recordId);
+                .eq('id', recordId)
+                .select('id');
 
             if (error) throw error;
+
+            // 0 рядків — чернетки вже немає (її встиг опрацювати адмін) або бракує прав
+            if (!updated || updated.length === 0) {
+                setToast({
+                    message: '❌ Чернетку не збережено: можливо, адміністратор уже опрацював її. Оновіть сторінку',
+                    type: 'error',
+                });
+                return;
+            }
 
             setToast({ message: '✅ Чернетку збережено', type: 'success' });
 

@@ -5,8 +5,7 @@ import Toast from '../components/Toast';
 import { Send } from 'lucide-react';
 import { useUser } from '../contexts/UserContext';
 import { supabase } from '../lib/supabaseClient';
-import { getAdminUserIds } from '../lib/adminUsers';
-import { sendNotification } from '../components/notifications';
+import { notifyAdmins } from '../components/notifications';
 import { DEFAULT_POLYGON_VARIANT, POLYGON_VARIANT_LABELS } from '../components/keys/geometry';
 import type { KeyGeometry, PolygonVariant } from '../components/keys/geometry';
 
@@ -88,7 +87,10 @@ export default function AddKeyPage() {
                 return;
             }
 
+            // id задаємо тут, щоб сповістити адмінів саме про цей рядок
+            const newId = crypto.randomUUID();
             const { error: insertError } = await supabase.from('map_keys').insert({
+                id: newId,
                 name: formData.name.trim(),
                 source: formData.source.trim() || null,
                 description: formData.description.trim() || null,
@@ -110,25 +112,7 @@ export default function AddKeyPage() {
             }
 
             // Сповіщення адмінам про новий ключ на модерацію
-            const adminIds = await getAdminUserIds(supabase);
-            const messageText =
-                `Новий ключ "${formData.name.trim()}" очікує на перевірку.\n\n` +
-                `Центр: ${geometry.center!.type} ${geometry.center!.name}\n` +
-                `Населених пунктів: ${geometry.points.length}\n` +
-                `Email автора: ${formData.email.trim()}`;
-
-            for (const adminId of adminIds) {
-                try {
-                    await sendNotification({
-                        fromUserId: user?.id || 'system',
-                        toUserId: adminId,
-                        messageType: 'key_new',
-                        messageText,
-                    });
-                } catch (err) {
-                    console.error('Помилка відправки повідомлення адміну:', err);
-                }
-            }
+            await notifyAdmins('key_new', newId);
 
             setToast({ message: 'Ключ відправлено на перевірку адміністратору.', type: 'success' });
             setFormData(prev => ({ name: '', source: '', description: '', email: user?.email || prev.email }));

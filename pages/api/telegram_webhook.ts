@@ -1,10 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
-import { createClient } from '@supabase/supabase-js'
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-)
+import { getSupabaseAdmin } from '../../lib/server/supabaseAdmin'
 
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN!
 
@@ -12,8 +7,6 @@ export default async function handler(
   req: NextApiRequest,
   res: NextApiResponse
 ) {
-  console.log("start process")
-  
   if (req.method !== 'POST') {
     return res.status(405).end()
   }
@@ -37,42 +30,24 @@ export default async function handler(
     return res.status(200).json({ ok: true })
   }
 
-  console.log('Шукаємо токен:', token)
-
-  // Спочатку знаходимо user_id за токеном
-  const { data: profile, error: fetchError } = await supabase
+  // Знаходимо власника токена, підключаємо чат і гасимо токен одним запитом:
+  // посилання одноразове
+  const { data: linked, error } = await getSupabaseAdmin()
     .from('profiles')
-    .select('user_id')
+    .update({ telegram_chat_id: chatId, telegram_link_token: null })
     .eq('telegram_link_token', token)
-    .single()
+    .select('user_id')
 
-  console.log('Знайдений профіль:', { profile, fetchError })
-
-  if (fetchError || !profile) {
-    console.error('Помилка пошуку профілю:', fetchError)
-    await sendTelegramMessage(chatId, '❌ Посилання недійсне або застаріле')
-    return res.status(200).json({ ok: true })
-  }
-
-  // Викликаємо функцію для оновлення
-  const { error: rpcError } = await supabase.rpc('link_telegram', {
-    p_user_id: profile.user_id,
-    p_chat_id: chatId
-  })
-
-  console.log('Результат RPC:', { rpcError })
-
-  if (rpcError) {
-    console.error('Помилка при виклику link_telegram:', rpcError)
+  if (error) {
+    console.error('Помилка підключення Telegram:', error)
     await sendTelegramMessage(chatId, '❌ Помилка при підключенні')
     return res.status(200).json({ ok: true })
   }
 
-  // Очищуємо токен після успішного підключення
-  await supabase
-    .from('profiles')
-    .update({ telegram_link_token: null })
-    .eq('user_id', profile.user_id)
+  if (!linked || linked.length === 0) {
+    await sendTelegramMessage(chatId, '❌ Посилання недійсне або застаріле')
+    return res.status(200).json({ ok: true })
+  }
 
   await sendTelegramMessage(
     chatId,

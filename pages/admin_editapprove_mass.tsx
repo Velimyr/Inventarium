@@ -177,7 +177,7 @@ export default function MassEditApprovePage() {
 
   const notify = user
     ? (params: { toUserId: string; messageType: any; messageText: string }) =>
-        sendNotification({ fromUserId: user.id, ...params })
+        sendNotification(params)
     : undefined;
 
   const dropItems = (ids: string[]) => {

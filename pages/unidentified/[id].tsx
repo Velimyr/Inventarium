@@ -7,8 +7,9 @@ import { supabase } from '../../lib/supabaseClient';
 import Header from '../../components/header';
 import { useUser } from '../../contexts/UserContext';
 import Link from 'next/link';
-import { sendNotification } from '../../components/notifications';
-import { getAdminUserIds } from '../../lib/adminUsers';
+import { postApi } from '../../lib/apiClient';
+import { isAdminUser } from '../../lib/adminUsers';
+import { UNIDENTIFIED_COLUMNS, UNIDENTIFIED_POINT_COLUMNS } from '../../lib/recordColumns';
 import { MapPin, FileText, Save, X, Check, ChevronDown } from 'lucide-react';
 import { formatSignatureList, normalizeSignatureFields } from '../../lib/caseSignature';
 import HelpTooltip from '../../components/HelpTooltip';
@@ -30,6 +31,7 @@ export default function NotIdentifyDetails() {
     const [record, setRecord] = useState<any>(null);
     const [points, setPoints] = useState<any[]>([]);
     const [editingPointId, setEditingPointId] = useState<string | null>(null);
+    const [isAdmin, setIsAdmin] = useState(false);
     const [formData, setFormData] = useState<any>({
         current_country: '',
         current_region: '',
@@ -67,7 +69,7 @@ export default function NotIdentifyDetails() {
         if (!id) return;
         supabase
             .from('records_notidentify')
-            .select('*')
+            .select(UNIDENTIFIED_COLUMNS)
             .eq('id', id)
             .single()
             .then(({ data, error }) => {
@@ -81,7 +83,7 @@ export default function NotIdentifyDetails() {
         if (!id) return;
         supabase
             .from('records_notidentify_points')
-            .select('*')
+            .select(UNIDENTIFIED_POINT_COLUMNS)
             .eq('notidentify_record_id', id)
             .then(({ data, error }) => {
                 if (error) console.error(error);
@@ -101,6 +103,17 @@ export default function NotIdentifyDetails() {
     useEffect(() => {
         loadPoints();
     }, [id]);
+
+    useEffect(() => {
+        if (!user) {
+            setIsAdmin(false);
+            return;
+        }
+        isAdminUser(supabase, user.id).then(setIsAdmin);
+    }, [user]);
+
+    // Змінити точку може той, хто її додав, або адмін. Те саме перевіряє база.
+    const canEditPoint = (point: any) => !!user && (isAdmin || point.created_by === user.id);
 
     // Завантаження довідника
     useEffect(() => {
@@ -181,6 +194,11 @@ export default function NotIdentifyDetails() {
 
     // Обробка кліку на рядок таблиці для редагування
     const handleRowClick = (point: any) => {
+        if (!canEditPoint(point)) {
+            setToast({ message: 'Змінити населений пункт може той, хто його додав, або адміністратор', type: 'error' });
+            return;
+        }
+
         setEditingPointId(point.id);
         setFormData({
             current_region: point.current_region || '',
@@ -199,7 +217,7 @@ export default function NotIdentifyDetails() {
             inventory_start_page: point.inventory_start_page || '',
             inventory_type: point.inventory_type || '',
             notes: point.notes || record?.notes || '',
-            email: point.email || user?.email || '',
+            email: user?.email || '',
         });
         setTypeLocked(!!point.inventory_type);
 
@@ -363,17 +381,19 @@ export default function NotIdentifyDetails() {
             inventory_start_page: formData.inventory_start_page || null,
             inventory_type: formData.inventory_type || null,
             notes: formData.notes || null,
-            email: formData.email || user.email,
             approved: false,
         });
 
         if (editingPointId) {
-            const { error } = await supabase
+            // Пошту автора під час правки не змінюємо: її міг вказати хтось інший
+            const { data: updated, error } = await supabase
                 .from('records_notidentify_points')
                 .update(payload)
-                .eq('id', editingPointId);
+                .eq('id', editingPointId)
+                .select('id');
 
-            if (error) {
+            // Немає прав — база не повертає помилки, а просто змінює 0 рядків
+            if (error || !updated?.length) {
                 console.error('Помилка при оновленні точки:', error);
                 setToast({ message: 'Помилка при оновленні точки', type: 'error' });
                 return;
@@ -386,6 +406,7 @@ export default function NotIdentifyDetails() {
                 .from('records_notidentify_points')
                 .insert([{
                     ...payload,
+                    email: formData.email || user?.email,
                     notidentify_record_id: recordId,
                     created_by: (user?.id || null),
                 }]);
@@ -426,6 +447,11 @@ export default function NotIdentifyDetails() {
     const completeIdentification = async () => {
         if (!id || !record) return;
 
+        if (!user) {
+            setToast({ message: 'Увійдіть, щоб завершити ідентифікацію', type: 'error' });
+            return;
+        }
+
         if (record.status !== 'new') {
             setToast({ message: 'Неможливо завершити ідентифікацію цього інвентаря', type: 'error' });
             return;
@@ -447,7 +473,6 @@ export default function NotIdentifyDetails() {
             'latitude',
             'longitude',
             'mark_type',
-            'email',
         ];
 
         const fieldLabels: { [key: string]: string } = {
@@ -459,7 +484,6 @@ export default function NotIdentifyDetails() {
             latitude: 'Широта',
             longitude: 'Довгота',
             mark_type: 'Тип позначки',
-            email: 'Email',
             old_settlement_type: 'Тип населеного пункту (на момент складання інвентаря)',
             old_settlement_name: 'Назва населеного пункту (на момент складання інвентаря)',
         };
@@ -486,42 +510,16 @@ export default function NotIdentifyDetails() {
             }
         }
 
+        // Статус змінює сервер: він ще раз перевіряє точки й сповіщає адмінів
         const recordId = Array.isArray(id) ? id[0] : id;
+        const { ok, data } = await postApi('/api/unidentified/complete', { id: recordId });
 
-        const { data, error } = await supabase
-            .from('records_notidentify')
-            .update({ status: 'review' })
-            .eq('id', recordId);
-
-        if (error) {
-            console.error('Повна помилка:', error);
-            setToast({ message: `Помилка: ${error.message || 'Невідома помилка'}`, type: 'error' });
+        if (!ok) {
+            setToast({ message: data?.error || 'Не вдалося завершити ідентифікацію', type: 'error' });
             return;
         }
 
         setRecord({ ...record, status: 'review' });
-
-        const adminIds = await getAdminUserIds(supabase);
-
-        if (adminIds.length > 0) {
-            const recordUrl = `${window.location.origin}/unidentified/${id}`
-            const messageText =
-                `Новий інвентар ідентифіковано, він очікує на перевірку.\n\n` +
-                `[Переглянути щойно ідентифікований інвентар](${recordUrl})`
-
-            for (const adminId of adminIds) {
-                try {
-                    await sendNotification({
-                        fromUserId: user?.id || 'system',
-                        toUserId: adminId,
-                        messageType: 'new_identified',
-                        messageText
-                    });
-                } catch (err) {
-                    console.error('Помилка відправки повідомлення адміну:', err);
-                }
-            }
-        }
         setToast({ message: 'Ідентифікацію завершено. Очікуйте підтвердження адміністратором', type: 'success' });
     };
 
@@ -678,10 +676,8 @@ export default function NotIdentifyDetails() {
 
                                         <p className="text-gray-700 dark:text-white text-[13px] opacity-80">
                                             Якщо потрібного населеного пункту немає, ви можете{' '}
-                                            <Link href="/add_settlement">
-                                                <a className="text-[#2563EB] hover:text-[#1D4ED8] underline">
-                                                    надіслати запит на його додавання
-                                                </a>
+                                            <Link href="/add_settlement" className="text-[#2563EB] hover:text-[#1D4ED8] underline">
+                                                надіслати запит на його додавання
                                             </Link>.
                                         </p>
 
@@ -840,7 +836,7 @@ export default function NotIdentifyDetails() {
                             Населені пункти інвентарю
                         </h2>
                         <p className="text-gray-700 dark:text-white text-[13px] opacity-80 mb-[15px]">
-                            Натисніть на рядок/картку, щоб відредагувати запис
+                            Натисніть на рядок/картку, щоб відредагувати доданий вами запис
                         </p>
 
                         {/* Desktop Table */}

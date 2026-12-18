@@ -8,8 +8,7 @@ import Toast from '../../../components/Toast';
 import { Send } from 'lucide-react';
 import { useUser } from '../../../contexts/UserContext';
 import { supabase } from '../../../lib/supabaseClient';
-import { getAdminUserIds } from '../../../lib/adminUsers';
-import { sendNotification } from '../../../components/notifications';
+import { notifyAdmins } from '../../../components/notifications';
 import { DEFAULT_POLYGON_VARIANT, POLYGON_VARIANT_LABELS } from '../../../components/keys/geometry';
 import type { KeyGeometry, KeyPoint, PolygonVariant } from '../../../components/keys/geometry';
 
@@ -140,7 +139,10 @@ export default function EditKeyPage() {
                 return;
             }
 
+            // id задаємо тут, щоб сповістити адмінів саме про цей рядок
+            const newId = crypto.randomUUID();
             const { error: insertError } = await supabase.from('map_keys_edit').insert({
+                id: newId,
                 key_id: original.id,
                 name: formData.name.trim(),
                 source: formData.source.trim() || null,
@@ -158,25 +160,7 @@ export default function EditKeyPage() {
                 return;
             }
 
-            const adminIds = await getAdminUserIds(supabase);
-            const messageText =
-                `Запропоновано зміни до ключа "${original.name}".\n\n` +
-                `Нова назва: ${formData.name.trim()}\n` +
-                `Населених пунктів: ${geometry.points.length + 1}\n` +
-                `Email автора пропозиції: ${formData.email.trim()}`;
-
-            for (const adminId of adminIds) {
-                try {
-                    await sendNotification({
-                        fromUserId: user?.id || 'system',
-                        toUserId: adminId,
-                        messageType: 'key_edit_new',
-                        messageText,
-                    });
-                } catch (err) {
-                    console.error('Помилка відправки повідомлення адміну:', err);
-                }
-            }
+            await notifyAdmins('key_edit_new', newId);
 
             setSubmitted(true);
         } finally {
